@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Room 407 · 当代大学宿舍互动线稿</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#fff;user-select:none;-webkit-user-select:none;font-family:Arial,"Microsoft YaHei",sans-serif}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+.ui{position:fixed;z-index:2;pointer-events:none;color:#111}
+#brand{left:22px;top:19px;font-size:12px;letter-spacing:.26em;font-weight:700}
+#note{left:22px;bottom:18px;font-size:11px;letter-spacing:.12em;color:#777;line-height:1.8}
+#status{right:22px;top:18px;font-size:10px;letter-spacing:.13em;color:#999;text-align:right;line-height:1.8}
+#tag{right:22px;bottom:18px;font-size:10px;letter-spacing:.16em;color:#aaa}
+</style>
+</head>
+<body>
+<div id="brand" class="ui">ROOM 407 / DORMITORY</div>
+<div id="status" class="ui">CLICK OBJECTS · DRAG VIEW · WHEEL ZOOM<br>按照片比例重建 / 四人寝</div>
+<div id="note" class="ui">中央通道 · 左右四套上床下桌<br>寻找可互动的门、柜子、风扇、空调、电脑和行李箱</div>
+<div id="tag" class="ui">PURE CODE LINE ART</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xffffff);
+const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,120);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);document.body.appendChild(renderer.domElement);
+const C={ink:0x111111,soft:0x6e6e6e,white:0xffffff,pale:0xf5f5f3,panel:0xf0eee9,accent:0xf7f3e8,dark:0x111111};
+const MAT=new THREE.LineBasicMaterial({color:C.ink}),SOFT=new THREE.LineBasicMaterial({color:C.soft}),FILL=new THREE.MeshBasicMaterial({color:C.white,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:2}),PALE=new THREE.MeshBasicMaterial({color:C.pale,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:2}),PANEL=new THREE.MeshBasicMaterial({color:C.panel,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:2}),HIDE=new THREE.MeshBasicMaterial({visible:false});
+const V=(x,y,z)=>new THREE.Vector3(x,y,z),interactives=[],ray=new THREE.Raycaster(),mouse=new THREE.Vector2();let hovered=null,audioCtx=null;
+function geo(a){return new THREE.BufferGeometry().setFromPoints(a)}
+function line(a,m=MAT){return new THREE.Line(geo(a),m)}
+function loop(a,m=MAT){return new THREE.LineLoop(geo(a),m)}
+function edge(g,fill=FILL,t=20){const q=new THREE.Group();q.add(new THREE.Mesh(g,fill));q.add(new THREE.LineSegments(new THREE.EdgesGeometry(g,t),MAT));return q}
+function box(w,h,d,fill=FILL){return edge(new THREE.BoxGeometry(w,h,d),fill)}
+function cyl(rt,rb,h,n=16,fill=FILL){return edge(new THREE.CylinderGeometry(rt,rb,h,n),fill)}
+function sphere(r,fill=FILL){return edge(new THREE.SphereGeometry(r,18,12),fill)}
+function put(o,x=0,y=0,z=0,rx=0,ry=0,rz=0,p=scene){o.position.set(x,y,z);o.rotation.set(rx,ry,rz);p.add(o);return o}
+function rectXY(w,h,m=MAT){return loop([V(-w/2,-h/2,0),V(w/2,-h/2,0),V(w/2,h/2,0),V(-w/2,h/2,0)],m)}
+function circleXY(r,n=24,m=MAT){const a=[];for(let i=0;i<n;i++){const t=i/n*Math.PI*2;a.push(V(Math.cos(t)*r,Math.sin(t)*r,0))}return loop(a,m)}
+function circleXZ(r,n=24,m=MAT){const a=[];for(let i=0;i<n;i++){const t=i/n*Math.PI*2;a.push(V(Math.cos(t)*r,0,Math.sin(t)*r))}return loop(a,m)}
+function sound(f=440,d=.08){try{audioCtx=audioCtx||new(window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type="sine";o.frequency.value=f;g.gain.setValueAtTime(.026,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+d);o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+d)}catch(e){}}
+function proxy(w,h,d,x,y,z,fn,root){const p=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),HIDE);p.position.set(x,y,z);p.userData={fn,root};scene.add(p);interactives.push(p);return p}
+function setLineColor(root,on){if(!root)return;root.traverse(o=>{if(o.isLine||o.isLineLoop||o.isLineSegments){if(!o.userData.base)o.userData.base=o.material;o.material=on?new THREE.LineBasicMaterial({color:0x000000,linewidth:2}):o.userData.base}})}
+function book(x,y,z,w=.18,h=.55,d=.42,rz=0,p=scene){return put(box(w,h,d,PALE),x,y,z,0,0,rz,p)}
+function bottle(x,y,z,s=.18,p=scene){const g=new THREE.Group();put(g,x,y,z,0,0,0,p);put(cyl(s*.7,s,.48,14,PALE),0,.24,0,0,0,0,g);put(cyl(s*.42,s*.42,.12,12,FILL),0,.54,0,0,0,0,g);return g}
+function shoe(x,y,z,ry=0,p=scene){const g=new THREE.Group();put(g,x,y,z,0,ry,0,p);put(box(.55,.17,.26,PALE),0,.09,0,0,0,-.08,g);put(line([V(-.22,.18,-.12),V(.18,.18,-.12),V(.28,.12,0)],SOFT),0,0,0,0,0,0,g);return g}
+function suitcase(x,y,z,ry=0,p=scene){const g=new THREE.Group();put(g,x,y,z,0,ry,0,p);put(box(1.05,1.45,.48,PALE),0,.77,0,0,0,0,g);put(line([V(-.28,1.52,0),V(-.28,1.86,0),V(.28,1.86,0),V(.28,1.52,0)],MAT),0,0,.25,0,0,0,g);for(const xx of [-.34,.34])put(cyl(.08,.08,.08,10),xx,.04,0,0,0,Math.PI/2,g);put(line([V(-.45,.82,.26),V(.45,.82,.26)],SOFT),0,0,0,0,0,0,g);return g}
+function laptop(x,y,z,ry=0,p=scene){const g=new THREE.Group();put(g,x,y,z,0,ry,0,p);put(box(.9,.06,.62,PALE),0,.03,0,0,0,0,g);put(box(.9,.62,.06,PALE),0,.36,-.29,-.15,0,0,g);put(rectXY(.67,.4,SOFT),0,.36,-.325,-.15,0,0,g);return g}
+function mug(x,y,z,p=scene){const g=new THREE.Group();put(g,x,y,z,0,0,0,p);put(cyl(.16,.15,.32,14,PALE),0,.16,0,0,0,0,g);put(circleXZ(.145,20),0,.33,0,0,0,0,g);put(line([V(.15,.22,0),V(.28,.22,0),V(.28,.08,0),V(.15,.08,0)],SOFT),0,0,0,0,0,0,g);return g}
+function deskFan(x,y,z,side,p=scene){const g=new THREE.Group();put(g,x,y,z,0,side<0?Math.PI/2:-Math.PI/2,0,p);put(cyl(.34,.42,.08,16,PALE),0,.04,0,0,0,0,g);put(box(.08,.75,.08),0,.43,0,0,0,0,g);const head=put(new THREE.Group(),0,.92,0,0,0,0,g);put(circleXY(.48,32),0,0,.03,0,0,0,head);put(circleXY(.4,28,SOFT),0,0,.04,0,0,0,head);for(let i=0;i<3;i++)put(box(.42,.05,.05,PALE),.2,0,.03,0,0,i*Math.PI*2/3,head);put(circleXY(.08,16),0,0,.05,0,0,0,head);return {g,head}}
+
+// PHOTO-MATCHED ROOM SHELL: narrow aisle, camera at entrance, dark door centered at the far wall.
+put(new THREE.Mesh(new THREE.PlaneGeometry(8.0,16.0),PALE),0,0,0,-Math.PI/2);
+put(loop([V(-4,0,-8),V(4,0,-8),V(4,0,8),V(-4,0,8)]),0,.012,0);
+for(let z=-7.5;z<8;z+=.75)put(line([V(-4,.014,z),V(4,.014,z)],SOFT));
+for(let x=-3.25;x<=3.25;x+=.75)put(line([V(x,.013,-8),V(x,.013,8)],SOFT));
+put(box(8,7.2,.18),0,3.6,-8.05);put(box(.18,7.2,16),-4.05,3.6,0);put(box(.18,7.2,16),4.05,3.6,0);
+put(line([V(-4,1.0,-7.95),V(4,1.0,-7.95)],SOFT));put(line([V(-3.95,1.0,-8),V(-3.95,1.0,8)],SOFT));put(line([V(3.95,1.0,-8),V(3.95,1.0,8)],SOFT));
+
+// back door and vestibule step, matching image 1.
+const door=new THREE.Group();put(door,0,2.35,-7.91);put(box(2.25,4.7,.14,PANEL),0,0,0,0,0,0,door);put(rectXY(1.72,4.05),0,0,.08,0,0,0,door);put(rectXY(1.15,1.32),0,-1.2,.09,0,0,0,door);put(rectXY(1.15,1.32),0,.62,.09,0,0,0,door);put(circleXY(.34,26),0,.66,.1,0,0,0,door);put(line([V(.63,-.13,.11),V(.9,-.13,.11)],MAT),0,0,0,0,0,0,door);put(box(2.7,.14,1.0,PALE),0,.07,-7.22);
+let doorOpen=false;proxy(2.5,5.0,.7,0,2.4,-7.6,()=>{doorOpen=!doorOpen;door.rotation.y=doorOpen?-1.15:0;sound(doorOpen?520:270)},door);
+put(box(.4,.8,.28,PALE),0,6.0,-7.86);put(line([V(0,5.75,-7.68),V(0,6.2,-7.68)],SOFT));
+
+// wall AC centered above left rear stations.
+const ac=new THREE.Group();put(ac,-2.15,6.35,-7.78);put(box(2.7,.58,.48,PALE),0,0,0,0,0,0,ac);put(line([V(-1.05,-.12,.25),V(1.05,-.12,.25)],MAT),0,0,0,0,0,0,ac);for(let i=-4;i<=4;i++)put(line([V(i*.22,-.2,.26),V(i*.22,-.27,.26)],SOFT),0,0,0,0,0,0,ac);let acOn=false;proxy(3,.9,.8,-2.15,6.35,-7.45,()=>{acOn=!acOn;sound(acOn?820:220)},ac);
+
+// ceiling light and fan.
+put(box(1.2,.12,.32,PALE),0,7.02,-1.6);
+const ceilingFan=new THREE.Group();put(ceilingFan,0,6.72,1.4);put(line([V(0,.4,0),V(0,0,0)]),0,0,0,0,0,0,ceilingFan);put(cyl(.18,.18,.24,14,PALE),0,0,0,0,0,0,ceilingFan);const blades=put(new THREE.Group(),0,-.15,0,0,0,0,ceilingFan);for(let i=0;i<4;i++){const arm=put(new THREE.Group(),0,0,0,0,i*Math.PI/2,0,blades);put(box(1.65,.05,.32,PALE),.82,0,0,0,0,.08,arm)}let ceilingOn=false;proxy(3.8,1.2,3.8,0,6.45,1.4,()=>{ceilingOn=!ceilingOn;sound(ceilingOn?720:180)},ceilingFan);
+
+// station builder: matches white metal loft bed + brown/white cabinetry + yellow chair.
+const stations=[];
+function station(side,z,index){
+ const g=new THREE.Group();put(g,0,0,z);const x=side*2.85;
+ // upper bed platform along room length.
+ const bed=put(new THREE.Group(),x,0,0,0,0,0,g);put(box(2.18,.18,4.35,PALE),0,4.75,0,0,0,0,bed);put(box(2.02,.27,4.05,FILL),0,4.94,0,0,0,0,bed);
+ for(const zz of [-1.98,1.98])for(const xx of [-.98,.98])put(box(.09,4.75,.09,PALE),xx,2.38,zz,0,0,0,bed);
+ // guard rails visible like photo.
+ for(const sx of [-.95,.95]){put(line([V(sx,5.0,-1.9),V(sx,6.15,-1.9),V(sx,6.15,1.9),V(sx,5.0,1.9)],MAT),0,0,0,0,0,0,bed);for(let zz=-1.4;zz<=1.4;zz+=.7)put(line([V(sx,5.05,zz),V(sx,6.1,zz)],SOFT),0,0,0,0,0,0,bed)}
+ // blanket and pillow line details.
+ put(line([V(-.9,5.08,-.3),V(.9,5.08,-.3),V(.9,5.08,1.8)],SOFT),0,0,0,0,0,0,bed);put(box(1.25,.16,.65,PALE),0,5.18,-1.45,0,0,0,bed);
+ // wardrobe set: two tall white doors in brown frame.
+ const wardrobe=put(new THREE.Group(),x,0,-1.08,0,0,0,g);put(box(2.0,3.92,1.55,PANEL),0,1.96,0,0,0,0,wardrobe);put(box(.82,3.35,.08,PALE),side<0?.45:-.45,2.1,side<0?.79:-.79,0,0,0,wardrobe);put(box(.82,3.35,.08,PALE),side<0?-.45:.45,2.1,side<0?.79:-.79,0,0,0,wardrobe);put(line([V(0,1.9,side<0?.84:-.84),V(0,2.3,side<0?.84:-.84)],MAT),0,0,0,0,0,0,wardrobe);for(const yy of [.35,.5,.65])put(line([V(-.24,yy,side<0?.84:-.84),V(.24,yy,side<0?.84:-.84)],SOFT),0,0,0,0,0,0,wardrobe);
+ // desk bay under upper bed, facing outer wall.
+ const desk=put(new THREE.Group(),x,0,1.0,0,0,0,g);put(box(2.05,.14,1.35,PALE),0,2.05,0,0,0,0,desk);put(box(2.05,2.25,.18,PANEL),side<0?.94:-.94,1.12,0,0,0,0,desk);put(box(2.0,1.0,.18,PANEL),side<0?.96:-.96,3.34,0,0,0,0,desk);put(box(2.0,.16,1.1,PALE),0,3.0,0,0,0,0,desk);
+ // shelving on aisle edge.
+ const shelfX=side<0?.86:-.86;for(const yy of [2.45,2.8,3.15])put(box(.36,.07,1.2,PALE),shelfX,yy,0,0,0,0,desk);put(box(.06,1.0,1.2,PALE),shelfX,2.72,0,0,0,0,desk);
+ // three drawer pedestal like image 2.
+ const drawers=put(new THREE.Group(),side<0?-.62:.62,.75,.28,0,0,0,desk);put(box(.68,1.5,.86,PANEL),0,0,0,0,0,0,drawers);for(const yy of [-.47,0,.47]){put(line([V(-.34,yy,side<0?.44:-.44),V(.34,yy,side<0?.44:-.44)],SOFT),0,0,0,0,0,0,drawers);put(line([V(-.1,yy+.08,side<0?.46:-.46),V(.1,yy+.08,side<0?.46:-.46)],MAT),0,0,0,0,0,0,drawers)}
+ // white metal ladder on aisle side.
+ const ladderX=side*1.68;const ladder=put(new THREE.Group(),ladderX,0,-.15,0,0,0,g);for(const dx of [-.24,.24])put(box(.08,4.65,.08,PALE),dx,2.32,0,0,0,0,ladder);for(let yy=.65;yy<=4.2;yy+=.62)put(box(.56,.06,.08,PALE),0,yy,0,0,0,0,ladder);
+ // yellow classroom chair geometry.
+ const chair=put(new THREE.Group(),side*1.18,0,1.55,0,side<0?-Math.PI/2:Math.PI/2,0,g);put(box(.78,.10,.7,PALE),0,1.0,0,0,0,0,chair);put(box(.75,.62,.08,PALE),0,1.62,.3,-.12,0,0,chair);for(const xx of [-.3,.3])for(const zz of [-.25,.25])put(box(.06,1.0,.06,PALE),xx,.5,zz,0,0,0,chair);
+ // desktop contemporary objects, individualized.
+ laptop(x,2.18,z+1.0,side<0?-Math.PI/2:Math.PI/2,g);
+ const desktopX=x-side*.52;book(desktopX,2.18,z+1.55,.42,.12,.55,.03,g);book(desktopX,2.3,z+1.55,.42,.10,.55,-.02,g);mug(x+side*.55,2.18,z+.62,g);bottle(x-side*.55,2.18,z+.45,.15,g);
+ // headset stand / phone / tissue / cosmetics.
+ put(box(.38,.05,.68,PALE),x-side*.25,2.16,z+.15,0,0,.05,g);put(line([V(x+side*.65,2.18,z+1.15),V(x+side*.65,2.82,z+1.15),V(x+side*.42,2.82,z+1.15)],SOFT));put(circleXY(.21,18),x+side*.38,2.8,z+1.15,0,side<0?-Math.PI/2:Math.PI/2,0);
+ const tissue=put(new THREE.Group(),x-side*.62,2.15,z+1.45);put(box(.44,.2,.3,PALE),0,.1,0,0,0,0,tissue);put(line([V(0,.2,0),V(0,.45,0),V(.12,.34,0)],SOFT),0,0,0,0,0,0,tissue);
+ // power strip with cables.
+ put(box(.55,.08,.18,PALE),x+side*.72,2.12,z+1.7);put(line([V(x+side*.72,2.18,z+1.78),V(x+side*.9,1.7,z+1.95),V(x+side*.65,1.0,z+2.0)],SOFT));
+ // desk lamp.
+ const lamp=put(new THREE.Group(),x-side*.72,2.12,z+.82);put(cyl(.18,.22,.08,14,PALE),0,.04,0,0,0,0,lamp);put(line([V(0,.08,0),V(0,.65,0),V(side*.25,.9,0)],MAT),0,0,0,0,0,0,lamp);put(cyl(.08,.18,.3,12,PALE),side*.28,.86,0,0,0,side<0?-1.1:1.1,lamp);
+ // books and storage boxes on shelf.
+ for(let k=0;k<4;k++)book(x-side*.88,2.5+k*.01,z+.35+k*.2,.11,.46,.28,(k-1.5)*.03,g);put(box(.65,.38,.58,PALE),x-side*.86,3.28,z+1.2,0,0,0,g);
+ // shoes and laundry basket below.
+ shoe(x+side*.28,.1,z+1.55,side<0?0:Math.PI,g);shoe(x-side*.15,.1,z+1.9,side<0?0:Math.PI,g);put(cyl(.42,.34,.7,14,PALE),x-side*.7,.35,z+1.72,0,0,0,g);
+ // interactive chair and wardrobe.
+ let chairOut=false;proxy(1.2,2.1,1.3,side*1.18,1.1,z+1.55,()=>{chairOut=!chairOut;chair.position.x=side*(chairOut?.55:1.18);sound(chairOut?620:310)},chair);
+ let wardrobeOpen=false;proxy(2.2,4.1,1.2,x,2.0,z-1.08,()=>{wardrobeOpen=!wardrobeOpen;wardrobe.rotation.y=wardrobeOpen?side*.28:0;sound(wardrobeOpen?470:240)},wardrobe);
+ stations.push({g,bed,desk,wardrobe,chair,lamp,index});
+}
+station(-1,-4.4,0);station(1,-4.4,1);station(-1,2.0,2);station(1,2.0,3);
+
+// central aisle life scenes: luggage, delivery boxes, suitcase, cleaning tools.
+const suitA=suitcase(-.72,0,-4.9,.1),suitB=suitcase(.68,0,-4.55,-.08);let suitOpen=false;proxy(2.1,1.8,1.3,0,1,-4.7,()=>{suitOpen=!suitOpen;suitA.rotation.z=suitOpen?-.22:0;suitB.rotation.z=suitOpen?.18:0;sound(560)},suitA);
+const boxes=new THREE.Group();put(boxes,.35,0,4.5);put(box(1.15,.68,.82,PALE),0,.34,0,0,0,0,boxes);put(box(.92,.5,.7,PALE),-.08,.93,.05,0,0,.05,boxes);put(line([V(-.45,.68,.42),V(.45,.68,.42)],SOFT),0,0,0,0,0,0,boxes);put(line([V(-.25,.93,.41),V(.25,.93,.41)],SOFT),0,0,0,0,0,0,boxes);
+// floor fan near the aisle.
+const floorFan=deskFan(-.62,0,5.25,-1);let floorFanOn=false;proxy(1.5,2.1,1.4,-.62,1.0,5.25,()=>{floorFanOn=!floorFanOn;sound(floorFanOn?930:210)},floorFan.g);
+// mop, broom, drying rack and hangers.
+put(line([V(3.72,.1,5.5),V(3.72,3.4,5.5)],MAT));put(line([V(3.55,.1,5.3),V(3.75,3.2,5.25)],SOFT));put(box(.58,.12,.28,PALE),3.72,.12,5.5);
+const rack=new THREE.Group();put(rack,-2.9,0,6.0);put(line([V(-.7,.1,0),V(-.7,2.7,0),V(.7,2.7,0),V(.7,.1,0)],MAT),0,0,0,0,0,0,rack);put(line([V(-.7,2.45,0),V(.7,2.45,0)],SOFT),0,0,0,0,0,0,rack);for(let k=-2;k<=2;k++){put(line([V(k*.25,2.45,0),V(k*.25,2.1,0)],SOFT),0,0,0,0,0,0,rack);put(rectXY(.42,.55,SOFT),k*.25,1.82,0,0,0,0,rack)}
+// snack bag, instant noodles, umbrella, basketball, headphones case.
+put(box(.52,.75,.18,PALE),-.95,.4,3.9,0,0,-.12);put(cyl(.24,.2,.32,16,PALE),.95,.16,3.6);put(line([V(1.18,.05,4.5),V(1.38,2.0,4.5)],MAT));put(line([V(1.38,2.0,4.5),V(1.52,2.15,4.5)],SOFT));
+const ball=put(new THREE.Group(),.86,.42,5.55);put(sphere(.42,PALE),0,0,0,0,0,0,ball);put(circleXZ(.42,26),0,0,0,0,0,0,ball);put(circleXY(.42,26),0,0,0,0,0,0,ball);let ballGo=false;proxy(1.1,1.1,1.1,.86,.42,5.55,()=>{ballGo=!ballGo;sound(330)},ball);
+
+// wall details: switches, outlets, Wi-Fi router, mirror, timetable and hooks.
+put(rectXY(.28,.4),.75,3.2,-7.78);put(rectXY(.16,.24,SOFT),.75,3.2,-7.76);put(rectXY(.52,.36),3.78,3.0,-1.0,0,-Math.PI/2);put(rectXY(.52,.36),-3.78,3.0,1.0,0,Math.PI/2);
+const router=new THREE.Group();put(router,2.75,4.0,-7.75);put(box(.9,.18,.22,PALE),0,0,0,0,0,0,router);put(line([V(-.3,.1,0),V(-.3,.72,0)],MAT),0,0,0,0,0,0,router);put(line([V(.3,.1,0),V(.3,.72,0)],MAT),0,0,0,0,0,0,router);for(let i=-2;i<=2;i++)put(line([V(i*.12,-.03,.13),V(i*.12,.03,.13)],SOFT),0,0,0,0,0,0,router);
+const board=new THREE.Group();put(board,-3.92,4.7,-.5,0,Math.PI/2,0);put(rectXY(1.6,1.1),0,0,0);for(let y=-.35;y<=.35;y+=.23)put(line([V(-.65,y,.02),V(.65,y,.02)],SOFT),0,0,0,0,0,0,board);put(line([V(-.25,-.5,.02),V(-.25,.5,.02)],SOFT),0,0,0,0,0,0,board);
+const mirror=new THREE.Group();put(mirror,3.92,4.7,.3,0,-Math.PI/2,0);put(rectXY(1.05,1.55),0,0,0);put(rectXY(.82,1.32,SOFT),0,0,.02);
+for(const side of [-1,1]){for(let k=0;k<3;k++){const x=side*3.87,z=2.4+k*.55;put(line([V(x,3.8,z),V(x-side*.22,3.55,z)],SOFT));put(loop([V(x-side*.22,3.55,z),V(x-side*.45,2.9,z-.25),V(x-side*.45,2.9,z+.25)]),0,0,0,0,0,0)}}
+
+// small fridge, water dispenser, toiletries shelf near entrance.
+const fridge=new THREE.Group();put(fridge,3.25,0,6.65);put(box(1.2,1.55,1.1,PALE),0,.78,0,0,0,0,fridge);put(line([V(-.6,1.0,.56),V(.6,1.0,.56)],SOFT),0,0,0,0,0,0,fridge);put(line([V(-.35,1.3,.58),V(-.35,1.48,.58)],MAT),0,0,0,0,0,0,fridge);
+const dispenser=new THREE.Group();put(dispenser,-3.3,0,6.7);put(box(1.05,1.45,.9,PALE),0,.73,0,0,0,0,dispenser);put(cyl(.34,.28,.92,18,PALE),0,1.9,0,0,0,0,dispenser);put(rectXY(.5,.42,SOFT),0,.95,.46);put(circleXY(.06,14),-.15,1.1,.48);put(circleXY(.06,14),.15,1.1,.48);
+const toiletry=new THREE.Group();put(toiletry,-3.75,2.3,4.5,0,Math.PI/2,0);for(let yy=0;yy<=1.2;yy+=.6)put(box(1.2,.08,.42,PALE),0,yy,0,0,0,0,toiletry);for(let k=0;k<4;k++)bottle(-.42+k*.28,.12,0,.12,toiletry);
+
+// automatic day/night line inversion and interactive wall switch.
+let forceLight=true;const switchG=new THREE.Group();put(switchG,.72,3.25,-7.72);put(rectXY(.3,.44),0,0,0);const rocker=put(rectXY(.16,.24,SOFT),0,0,.02,0,0,0,switchG);proxy(.8,1,.6,.72,3.25,-7.45,()=>{forceLight=!forceLight;rocker.rotation.z=forceLight?0:.4;sound(forceLight?760:150)},switchG);
+function lighting(){const h=new Date().getHours(),night=(h>=19||h<7)&&!forceLight;scene.background.set(night?0x080808:0xffffff);MAT.color.set(night?0xf5f5f5:0x111111);SOFT.color.set(night?0xaaaaaa:0x6e6e6e);FILL.color.set(night?0x080808:0xffffff);PALE.color.set(night?0x111111:0xf5f5f3);PANEL.color.set(night?0x171717:0xf0eee9);document.body.style.background=night?"#080808":"#fff";document.querySelectorAll(".ui").forEach(e=>e.style.color=night?"#ddd":"")}
+
+// Camera starts at the exact photographic entrance perspective: central one-point corridor toward the back door.
+let yaw=0,pitch=.06,dist=17.3,targetZ=-1.2,drag=false,sx=0,sy=0,moved=0;
+function cameraUpdate(){camera.position.set(Math.sin(yaw)*dist,4.25+pitch*3.1,8.55+Math.cos(yaw)*.15);camera.lookAt(Math.sin(yaw)*2.2,2.75+pitch,targetZ);}
+cameraUpdate();
+renderer.domElement.addEventListener("pointerdown",e=>{audioCtx=audioCtx||new(window.AudioContext||window.webkitAudioContext)();drag=true;sx=e.clientX;sy=e.clientY;moved=0;renderer.domElement.setPointerCapture(e.pointerId)});
+renderer.domElement.addEventListener("pointermove",e=>{if(drag){const dx=e.clientX-sx,dy=e.clientY-sy;moved+=Math.abs(dx)+Math.abs(dy);sx=e.clientX;sy=e.clientY;yaw=Math.max(-.42,Math.min(.42,yaw-dx*.004));pitch=Math.max(-.35,Math.min(.42,pitch+dy*.003));cameraUpdate()}const h=pick(e);if(h!==hovered){if(hovered)setLineColor(hovered.userData.root,false);hovered=h;if(hovered)setLineColor(hovered.userData.root,true);renderer.domElement.style.cursor=h?"pointer":"grab"}});
+renderer.domElement.addEventListener("pointerup",e=>{drag=false;renderer.domElement.releasePointerCapture(e.pointerId)});
+renderer.domElement.addEventListener("wheel",e=>{targetZ=Math.max(-3.6,Math.min(2.8,targetZ+e.deltaY*.004));camera.fov=Math.max(30,Math.min(55,camera.fov+e.deltaY*.012));camera.updateProjectionMatrix();cameraUpdate()},{passive:true});
+function pick(e){mouse.x=e.clientX/innerWidth*2-1;mouse.y=-(e.clientY/innerHeight)*2+1;ray.setFromCamera(mouse,camera);return ray.intersectObjects(interactives,false)[0]?.object||null}
+renderer.domElement.addEventListener("click",e=>{if(moved>7)return;const h=pick(e);if(h?.userData.fn)h.userData.fn()});
+addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const t=clock.getElapsedTime();if(ceilingOn)blades.rotation.y=t*3.8;if(floorFanOn)floorFan.head.rotation.z=t*6;if(ballGo){ball.position.y=.42+Math.abs(Math.sin(t*3.4))*1.1;ball.rotation.x=t*2.4}if(acOn){for(let i=0;i<stations.length;i++)stations[i].lamp.rotation.z=Math.sin(t*1.7+i)*.015}rack.rotation.z=Math.sin(t*.7)*.008;lighting();renderer.render(scene,camera)}animate();
+})();
+</script>
+</body>
+</html>
